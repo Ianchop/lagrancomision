@@ -175,3 +175,28 @@ document.querySelectorAll('.dato').forEach(dato => {
     puntos.forEach((p, i) => p.classList.toggle('activo', i === mejor));
   }, { passive: true });
 })();
+
+// Revendedores: se resalta el paso que está a la altura de la vista mientras bajás
+(() => {
+  const lista = document.querySelector('.pasos-revender');
+  if (!lista) return;
+  const pasos = [...lista.children];
+  let pedido = false;
+  const pintar = () => {
+    pedido = false;
+    const r = lista.getBoundingClientRect(), alto = innerHeight;
+    if (r.bottom < 0 || r.top > alto) return;
+    const linea = alto * 0.55;
+    let mejor = 0, dist = Infinity;
+    pasos.forEach((p, i) => {
+      const e = p.querySelector('em').getBoundingClientRect();
+      const d = Math.abs(e.top + e.height / 2 - linea);
+      if (d < dist) { dist = d; mejor = i; }
+    });
+    pasos.forEach((p, i) => p.classList.toggle('activo', i === mejor));
+    lista.classList.add('siguiendo');
+  };
+  addEventListener('scroll', () => { if (!pedido) { pedido = true; requestAnimationFrame(pintar); } }, { passive: true });
+  addEventListener('resize', pintar);
+  pintar();
+})();

@@ -512,7 +512,10 @@ details[open] .mas::after{transform:rotate(0)}
 .pasos-revender em{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid rgba(205,235,139,.5);background:rgba(205,235,139,.08);padding:0;font-size:12px;transition:background .3s,color .3s}
 .pasos-revender li:hover em{background:var(--lima);color:var(--monte)}
 .pasos-revender b{padding-top:6px}
-.pasos-revender li:last-child em{background:var(--lima);color:var(--monte)}
+.pasos-revender li.activo em{background:var(--lima);color:var(--monte);box-shadow:0 0 0 6px rgba(205,235,139,.12)}
+.pasos-revender li b,.pasos-revender li span{transition:opacity .3s}
+.pasos-revender.siguiendo li:not(.activo) b{opacity:.55}
+.pasos-revender.siguiendo li:not(.activo) span{opacity:.6}
 @media (max-width:640px){
   .pasos-revender{margin-top:12px}
   .pasos-revender li{grid-template-columns:54px 1fr;padding-bottom:28px}
