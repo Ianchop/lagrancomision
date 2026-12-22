@@ -28,11 +28,71 @@ document.querySelectorAll('.rev').forEach((el, i) => {
   vistos.observe(el);
 });
 
-// Proceso: un paso abierto a la vez
-const pasos = document.querySelectorAll('.paso');
-pasos.forEach(p => p.addEventListener('toggle', () => {
-  if (p.open) pasos.forEach(o => { if (o !== p) o.open = false; });
-}));
+// Proceso: los pasos entran de a uno, se abren y cierran suave
+// y avanzan solos mientras se ven (con una barra que marca el tiempo)
+(() => {
+  const caja = document.querySelector('.pasos');
+  if (!caja) return;
+  const pasos = [...caja.querySelectorAll('.paso')];
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURA = 5500;
+  let actual = Math.max(0, pasos.findIndex(p => p.open)), inicio = 0, visible = false, pausa = false, quedo = 0;
+
+  const mover = (p, abrir) => {
+    const txt = p.querySelector('p');
+    if (quieto) { p.open = abrir; return; }
+    txt.getAnimations().forEach(a => a.cancel());
+    if (abrir) {
+      p.open = true;
+      const alto = txt.offsetHeight, abajo = getComputedStyle(txt).paddingBottom;
+      txt.animate([{ height: '0px', paddingBottom: '0px', opacity: 0 }, { height: alto + 'px', paddingBottom: abajo, opacity: 1 }],
+        { duration: 480, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    } else {
+      const alto = txt.offsetHeight;
+      txt.animate([{ height: alto + 'px', opacity: 1 }, { height: '0px', paddingBottom: '0px', opacity: 0 }],
+        { duration: 360, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => { p.open = false; };
+    }
+  };
+  const marcar = () => pasos.forEach((p, k) => {
+    p.classList.toggle('hecho', k < actual);
+    p.classList.toggle('actual', k === actual);
+  });
+  const ir = i => {
+    pasos.forEach((p, k) => { if (k !== i && p.open) mover(p, false); });
+    if (!pasos[i].open) mover(pasos[i], true);
+    actual = i; inicio = performance.now(); quedo = 0; marcar();
+  };
+
+  pasos.forEach((p, i) => {
+    p.style.setProperty('--i', i);
+    p.insertAdjacentHTML('beforeend', '<span class="paso__barra" aria-hidden="true"></span>');
+    p.querySelector('summary').addEventListener('click', e => {
+      e.preventDefault();
+      if (p.open && i === actual) { mover(p, false); actual = -1; marcar(); return; }
+      ir(i);
+    });
+  });
+  marcar();
+  if (quieto) return;
+
+  caja.classList.add('pasos--animados');
+  caja.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { pausa = true; quedo = performance.now() - inicio; } });
+  caja.addEventListener('pointerleave', () => { if (pausa) { pausa = false; inicio = performance.now() - quedo; } });
+  new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    if (visible) { caja.classList.add('entrar'); inicio = performance.now(); }
+  }, { threshold: .35 }).observe(caja);
+
+  const latir = ahora => {
+    if (visible && !pausa && actual >= 0) {
+      const t = Math.min(1, (ahora - inicio) / DURA);
+      pasos[actual].style.setProperty('--avance', t.toFixed(4));
+      if (t >= 1) { pasos[actual].style.setProperty('--avance', 0); ir((actual + 1) % pasos.length); }
+    }
+    requestAnimationFrame(latir);
+  };
+  requestAnimationFrame(latir);
+})();
 
 // Fondo del proceso con un leve movimiento al bajar
 const fondo = document.querySelector('.proceso__fondo');
@@ -200,3 +260,40 @@ document.querySelectorAll('.dato').forEach(dato => {
   addEventListener('resize', pintar);
   pintar();
 })();
+
+
+// Productos minoristas: se arma el pedido y sale escrito en el mensaje de WhatsApp
+(() => {
+  const barra = document.getElementById('pedido');
+  if (!barra) return;
+  const cuenta = document.getElementById('pedidoCuenta'), enviar = document.getElementById('pedidoEnviar');
+  const productos = [...document.querySelectorAll('.prod')].map(el => ({ el, nombre: el.dataset.nombre, n: 0 }));
+  const crear = (clase, texto, etiqueta) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = clase; b.textContent = texto; b.setAttribute('aria-label', etiqueta);
+    return b;
+  };
+  const pintar = () => {
+    const elegidos = productos.filter(p => p.n);
+    productos.forEach(p => { p.el.classList.toggle('elegido', p.n > 0); p.numero.textContent = p.n; });
+    const total = elegidos.reduce((s, p) => s + p.n, 0);
+    barra.hidden = !total;
+    document.body.classList.toggle('con-pedido', total > 0);
+    cuenta.textContent = total === 1 ? '1 producto' : total + ' productos';
+    const texto = 'Hola! Quiero saber el precio y el envío de este pedido:\n' + elegidos.map(p => `- ${p.n} x ${p.nombre}`).join('\n');
+    enviar.href = 'https://wa.me/5492983345988?text=' + encodeURIComponent(texto);
+  };
+  productos.forEach(p => {
+    const agregar = crear('prod__agregar', 'Agregar', 'Agregar ' + p.nombre);
+    const caja = document.createElement('div'); caja.className = 'prod__cantidad';
+    const menos = crear('', '−', 'Quitar uno de ' + p.nombre), mas = crear('', '+', 'Sumar uno de ' + p.nombre);
+    p.numero = document.createElement('b');
+    caja.append(menos, p.numero, mas); p.el.append(agregar, caja);
+    agregar.addEventListener('click', () => { p.n = 1; pintar(); mas.focus({ preventScroll: true }); });
+    mas.addEventListener('click', () => { p.n++; pintar(); });
+    menos.addEventListener('click', () => { p.n--; pintar(); if (!p.n) agregar.focus({ preventScroll: true }); });
+  });
+  document.getElementById('pedidoVaciar').addEventListener('click', () => { productos.forEach(p => p.n = 0); pintar(); });
+  pintar();
+})();
+
